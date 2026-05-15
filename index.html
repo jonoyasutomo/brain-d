@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>3D左半球→右半球 解剖学習アプリ</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #eef1f4;
+      --panel: rgba(255,255,255,0.97);
+      --panel-strong: rgba(255,255,255,0.99);
+      --text: #1f2937;
+      --muted: #5b6472;
+      --primary: #2263d6;
+      --accent: #0f766e;
+      --accent-soft: #8bbfc0;
+      --navy: #29395d;
+      --border: #d6dbe3;
+      --shadow: 0 8px 24px rgba(0,0,0,0.12);
+      --safe-top: max(12px, env(safe-area-inset-top));
+      --safe-right: max(12px, env(safe-area-inset-right));
+      --safe-bottom: max(12px, env(safe-area-inset-bottom));
+      --safe-left: max(12px, env(safe-area-inset-left));
+      --toolbar-height: 54px;
+      --tray-height: 106px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      -webkit-text-size-adjust: 100%;
+    }
+    body {
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    button, input, textarea, select { font: inherit; }
+
+    .page { display: none; width: 100%; height: 100%; }
+    .page.active { display: block; }
+
+    #homePage {
+      overflow-y: auto;
+      background: linear-gradient(180deg, #f3f5f8 0%, #eef1f4 100%);
+      padding: calc(var(--safe-top) + 8px) calc(var(--safe-right) + 12px) calc(var(--safe-bottom) + 24px) calc(var(--safe-left) + 12px);
+    }
+    .home-shell { max-width: 980px; margin: 0 auto; padding-bottom: 24px; }
+    .hero, .section-card {
+      background: var(--panel-strong);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .hero h1 {
+      margin: 0 0 12px;
+      line-height: 1.35;
+      font-size: clamp(1.4rem, 2vw + 1rem, 2rem);
+    }
+    .hero p, .section-card p, .section-card li { line-height: 1.8; }
+    .hero p, .small-note { color: var(--muted); }
+    .button-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+    .primary-btn, .secondary-btn, .toolbar-btn, .chip-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      min-height: 48px;
+      padding: 12px 16px;
+      background: #fff;
+      color: var(--text);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+      cursor: pointer;
+      touch-action: manipulation;
+      font-weight: 700;
+    }
+    .primary-btn { background: var(--primary); color: #fff; border-color: transparent; }
+    .secondary-btn { background: #fff; }
+    .license-block {
+      border-left: 5px solid var(--primary);
+      padding: 12px 14px;
+      background: #f8fbff;
+      border-radius: 14px;
+      margin-top: 12px;
+    }
+    .license-block.model { border-left-color: #2d8f54; background: #f6fcf8; }
+    .license-block.warning { border-left-color: #b7791f; background: #fffaf0; }
+    .section-card a, .license-block a { word-break: break-all; }
+
+    #appPage { position: relative; overflow: hidden; background: var(--bg); }
+    #viewerWrap { position: absolute; inset: 0; background: #e9edf2; touch-action: none; overscroll-behavior: none; }
+    #viewerCanvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-tap-highlight-color: transparent; }
+
+    .top-toolbar {
+      position: absolute;
+      top: calc(var(--safe-top) + 8px);
+      left: var(--safe-left);
+      right: var(--safe-right);
+      z-index: 30;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      pointer-events: auto;
+    }
+    .left-group, .right-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
+    .toolbar-btn {
+      background: rgba(255,255,255,0.96);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      min-height: var(--toolbar-height);
+      padding-inline: 14px;
+    }
+    .toolbar-btn.primary { background: var(--primary); color: #fff; border-color: transparent; }
+    .toolbar-btn.accent { background: var(--accent); color: #fff; border-color: transparent; }
+    .toolbar-btn.soft { background: var(--accent-soft); color: #fff; border-color: transparent; }
+    .toolbar-btn.alert { background: var(--navy); color: #fff; border-color: transparent; }
+    .toolbar-btn.inactive { opacity: 0.65; }
+
+    .floating-note, .name-badge, .side-badge, .status-badge, .error-banner, .loading-banner {
+      position: absolute;
+      z-index: 24;
+      color: white;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      pointer-events: none;
+      text-align: center;
+      font-weight: 700;
+    }
+    .floating-note {
+      top: calc(var(--safe-top) + 92px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(17,24,39,0.86);
+      padding: 10px 16px;
+      border-radius: 999px;
+      max-width: min(92vw, 760px);
+      line-height: 1.7;
+      font-size: 0.95rem;
+    }
+    .name-badge {
+      top: calc(var(--safe-top) + 172px);
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      background: rgba(17,24,39,0.90);
+      padding: 10px 18px;
+      border-radius: 999px;
+      max-width: 84vw;
+    }
+    .side-badge {
+      top: 38%;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.95rem;
+    }
+    #leftSideBadge { left: calc(var(--safe-left) + 10px); background: rgba(15, 118, 110, 0.86); }
+    #rightSideBadge { right: calc(var(--safe-right) + 10px); background: rgba(34, 99, 214, 0.86); }
+    .status-badge {
+      left: 50%;
+      bottom: calc(var(--safe-bottom) + var(--tray-height) + 14px);
+      transform: translateX(-50%);
+      background: rgba(15, 118, 110, 0.92);
+      padding: 10px 14px;
+      border-radius: 999px;
+      max-width: min(92vw, 720px);
+      display: none;
+    }
+    .loading-banner, .error-banner {
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 12px 16px;
+      max-width: min(92vw, 720px);
+    }
+    .loading-banner { top: calc(50% - 24px); border-radius: 999px; background: rgba(17,24,39,0.86); }
+    .error-banner { top: calc(var(--safe-top) + 92px); border-radius: 16px; background: rgba(142,20,20,0.92); white-space: pre-line; display: none; }
+
+    .moved-tray {
+      position: absolute;
+      left: var(--safe-left);
+      right: var(--safe-right);
+      bottom: var(--safe-bottom);
+      min-height: var(--tray-height);
+      z-index: 31;
+      background: rgba(255,255,255,0.96);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow: hidden;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .tray-title { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; font-weight: 700; }
+    .tray-desc { color: var(--muted); font-size: 0.88rem; font-weight: 500; }
+    .tray-list { display: flex; gap: 8px; align-items: center; overflow-x: auto; overflow-y: hidden; min-height: 42px; white-space: nowrap; -webkit-overflow-scrolling: touch; }
+    .chip-btn { min-height: 42px; border-radius: 999px; background: #f8fafc; white-space: nowrap; }
+    .chip-placeholder { color: var(--muted); padding: 10px 4px; line-height: 1.6; font-size: 0.92rem; white-space: nowrap; }
+
+    @media (max-width: 720px) {
+      :root { --toolbar-height: 48px; --tray-height: 112px; }
+      .top-toolbar { gap: 8px; }
+      .left-group, .right-group { gap: 6px; }
+      .toolbar-btn { min-height: 48px; padding-inline: 12px; font-size: 0.95rem; }
+      .floating-note { top: calc(var(--safe-top) + 76px); border-radius: 18px; font-size: 0.88rem; }
+      .name-badge { top: calc(var(--safe-top) + 152px); }
+      .side-badge { top: 39%; font-size: 0.86rem; padding: 9px 13px; }
+      .moved-tray { padding: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <main id="homePage" class="page active" aria-label="トップページ">
+    <div class="home-shell">
+      <section class="hero">
+        <h1>3D左半球→右半球 解剖学習アプリ</h1>
+        <p>
+          左半球の3Dモデルを操作し、選択した部位を右半球側の鏡写し位置へ移行させながら、脳の左右対称性と各部位の位置関係を学習する教育用Webアプリです。
+        </p>
+        <div class="button-row">
+          <button id="goAppBtn" class="primary-btn" type="button">アプリを開始</button>
+        </div>
+      </section>
+
+      <section class="section-card">
+        <h2>操作説明 / How to use</h2>
+        <ul>
+          <li>タップ／クリック：部位名を表示し、選択部位を点滅表示します。</li>
+          <li>同じ部位をダブルタップ／ダブルクリック：選択部位を左半球から右半球側へ移行します。</li>
+          <li>「選択部位を右へ」：ダブル操作が取りにくい場合に、選択中の部位を右半球側へ移行します。</li>
+          <li>下部の移行済みパーツ名をダブルタップ／ダブルクリック：その部位を左半球へ戻します。</li>
+          <li>基本操作：1本指／左ドラッグで回転、2本指／右ドラッグで移動、ピンチ／ホイールで拡大縮小します。</li>
+          <li>Tap/click a part to show its name and highlight it. Double tap/click, or press the move button, to transfer it to the mirrored right-hemisphere position.</li>
+        </ul>
+      </section>
+
+      <section class="section-card">
+        <h2>注意書き / Notice</h2>
+        <div class="license-block warning">
+          <strong>【注意 / Notice】</strong>
+          <p>
+            本アプリケーションは教育用です。内容の正確性には配慮していますが、学習補助を目的としたものであり、医療判断には使用しないでください。<br />
+            This application is for educational purposes only. It is not intended for medical diagnosis, treatment, or clinical decision-making.
+          </p>
+        </div>
+      </section>
+
+      <section class="section-card">
+        <h2>3Dモデル出典 / 3D model source</h2>
+        <div class="license-block model">
+          <strong>【3Dモデル出典 / 3D model source】</strong>
+          <p>
+            本アプリで使用している3D脳モデルは、NIH 3D掲載の “Brain, Male” （Entry: 3DPX-020960、Creator: HRA）をもとに改変したものです。<br />
+            Source: <a href="https://3d.nih.gov/entries/20960?version=1" target="_blank" rel="noopener noreferrer">https://3d.nih.gov/entries/20960?version=1</a><br />
+            License: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a><br />
+            Modified from the original for educational web application use.<br />
+            This app is not endorsed by NIH, NIAID, or HHS.
+          </p>
+        </div>
+        <p class="small-note">
+          この3Dモデル部分は上記の第三者ライセンスに従います。下記の「本アプリのライセンス」は、この第三者3Dモデル部分には適用しません。
+        </p>
+      </section>
+
+      <section class="section-card">
+        <h2>本アプリのライセンス / App license</h2>
+        <div class="license-block">
+          <strong>【本アプリのライセンス / App license】</strong>
+          <p>
+            本アプリの自作ソースコードおよび作成者が権利を有する自作部分は、原則として PolyForm Noncommercial License 1.0.0 に基づいて提供します。<br />
+            License: <a href="https://polyformproject.org/licenses/noncommercial/1.0.0/" target="_blank" rel="noopener noreferrer">https://polyformproject.org/licenses/noncommercial/1.0.0/</a>
+          </p>
+        </div>
+        <div class="license-block">
+          <strong>【ライセンスの適用範囲 / Scope】</strong>
+          <p>
+            上記ライセンスは、このアプリの自作コード、自作UI、自作文言など、作成者が権利を有する部分に適用します。3D脳モデルその他の第三者素材には適用しません。<br />
+            The app license applies only to original code, UI, and original text created for this app. Third-party assets are governed by their own licenses.
+          </p>
+        </div>
+      </section>
+
+      <section class="section-card">
+        <h2>第三者ライブラリ表示 / Third-party libraries</h2>
+        <ul>
+          <li>Three.js（MIT License）</li>
+          <li>OrbitControls（Three.js examples, MIT License）</li>
+          <li>GLTFLoader（Three.js examples, MIT License）</li>
+          <li>CDN: jsDelivr（primary） / esm.sh（fallback）</li>
+        </ul>
+      </section>
+
+      <section class="section-card">
+        <h2>Policy / About</h2>
+        <p><a href="https://policy-b6j.pages.dev/" target="_blank" rel="noopener noreferrer">https://policy-b6j.pages.dev/</a></p>
+      </section>
+    </div>
+  </main>
+
+  <section id="appPage" class="page" aria-label="3D左半球から右半球への移行画面">
+    <div id="viewerWrap">
+      <canvas id="viewerCanvas" aria-label="3D脳モデル表示"></canvas>
+      <div class="top-toolbar">
+        <div class="left-group">
+          <button id="toggleHintBtn" class="toolbar-btn primary" type="button">操作説明</button>
+        </div>
+        <div class="right-group">
+          <button id="resetViewBtn" class="toolbar-btn" type="button">視点リセット</button>
+          <button id="selectedMoveBtn" class="toolbar-btn accent inactive" type="button">選択部位を右へ</button>
+          <button id="restoreAllBtn" class="toolbar-btn soft inactive" type="button">全て左へ戻す</button>
+          <button id="backHomeBtn" class="toolbar-btn alert" type="button">戻る</button>
+        </div>
+      </div>
+
+      <div id="studyHint" class="floating-note">
+        タップ／クリックで名称表示・点滅。同じ部位をダブルタップ／ダブルクリック、または「選択部位を右へ」で、左半球から右半球側の鏡写し位置へ移行します。
+      </div>
+      <div id="nameBadge" class="name-badge" aria-live="polite"></div>
+      <div id="leftSideBadge" class="side-badge">左半球：開始位置</div>
+      <div id="rightSideBadge" class="side-badge">右半球：移行先</div>
+      <div id="statusBadge" class="status-badge" aria-live="polite"></div>
+      <div id="loadingBanner" class="loading-banner">3Dモデルを読み込み中です…</div>
+      <div id="errorBanner" class="error-banner" role="alert"></div>
+
+      <section class="moved-tray" aria-label="右半球へ移行したパーツ欄">
+        <div class="tray-title">
+          <span>右半球へ移行したパーツ</span>
+          <span class="tray-desc">名称をダブルタップ／ダブルクリックで左へ戻す</span>
+        </div>
+        <div id="movedList" class="tray-list">
+          <div class="chip-placeholder">まだ移行したパーツはありません。</div>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <script>
+    let THREE = null;
+    let OrbitControls = null;
+    let GLTFLoader = null;
+    let threeLoadPromise = null;
+
+    const MODEL_FILE = 'brain-level-2.glb';
+    const DOUBLE_MS = 520;
+    const MOVE_THRESHOLD_PX = 10;
+
+    const dom = {
+      homePage: document.getElementById('homePage'),
+      appPage: document.getElementById('appPage'),
+      goAppBtn: document.getElementById('goAppBtn'),
+      backHomeBtn: document.getElementById('backHomeBtn'),
+      toggleHintBtn: document.getElementById('toggleHintBtn'),
+      resetViewBtn: document.getElementById('resetViewBtn'),
+      selectedMoveBtn: document.getElementById('selectedMoveBtn'),
+      restoreAllBtn: document.getElementById('restoreAllBtn'),
+      viewerWrap: document.getElementById('viewerWrap'),
+      canvas: document.getElementById('viewerCanvas'),
+      hint: document.getElementById('studyHint'),
+      nameBadge: document.getElementById('nameBadge'),
+      statusBadge: document.getElementById('statusBadge'),
+      loadingBanner: document.getElementById('loadingBanner'),
+      errorBanner: document.getElementById('errorBanner'),
+      movedList: document.getElementById('movedList'),
+    };
+
+    const app = {
+      currentPage: 'home',
+      renderer: null,
+      scene: null,
+      camera: null,
+      controls: null,
+      loader: null,
+      modelRoot: null,
+      rightRoot: null,
+      raycaster: null,
+      ndc: null,
+      sceneInitialized: false,
+      moduleLoadStarted: false,
+      modelLoaded: false,
+      loadingStarted: false,
+      interactiveMeshes: [],
+      parts: [],
+      movedParts: [],
+      selectedPart: null,
+      activePointers: new Map(),
+      downInfo: null,
+      tapState: { time: 0, key: '' },
+      animationHandle: 0,
+      cameraHome: null,
+      targetHome: null,
+      hintVisible: true,
+      sourceBox: null,
+      combinedBox: null,
+      mirrorPlaneX: 0,
+      mirrorGap: 0,
+    };
+
+    document.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false });
+    document.addEventListener('gesturechange', (event) => event.preventDefault(), { passive: false });
+
+    dom.goAppBtn.addEventListener('click', () => showPage('app'));
+    dom.backHomeBtn.addEventListener('click', () => showPage('home'));
+    dom.toggleHintBtn.addEventListener('click', toggleHint);
+    dom.resetViewBtn.addEventListener('click', resetView);
+    dom.restoreAllBtn.addEventListener('click', restoreAllParts);
+
+    // click が端末やブラウザで取りこぼされても動くよう、pointerup と click の両方で実行する。
+    dom.selectedMoveBtn.addEventListener('pointerup', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      moveSelectedPart();
+    }, { passive: false });
+    dom.selectedMoveBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      moveSelectedPart();
+    });
+
+    dom.canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+    dom.canvas.addEventListener('pointerdown', onPointerDown, { passive: false });
+    dom.canvas.addEventListener('pointermove', onPointerMove, { passive: false });
+    dom.canvas.addEventListener('pointerup', onPointerUp, { passive: false });
+    dom.canvas.addEventListener('pointercancel', onPointerCancel, { passive: false });
+    dom.canvas.addEventListener('dblclick', onCanvasDoubleClick, { passive: false });
+    window.addEventListener('resize', onResize);
+
+    function showPage(pageName) {
+      app.currentPage = pageName;
+      dom.homePage.classList.toggle('active', pageName === 'home');
+      dom.appPage.classList.toggle('active', pageName === 'app');
+
+      if (pageName === 'app') {
+        dom.loadingBanner.style.display = app.modelLoaded ? 'none' : 'block';
+        initializeSceneIfNeeded();
+        onResize();
+      } else {
+        clearSelection();
+        hideName();
+      }
+    }
+
+    function toggleHint() {
+      app.hintVisible = !app.hintVisible;
+      dom.hint.style.display = app.hintVisible ? 'block' : 'none';
+    }
+
+    async function loadThreeLibs() {
+      if (THREE && OrbitControls && GLTFLoader) return;
+      if (threeLoadPromise) return threeLoadPromise;
+
+      async function loadPrimary() {
+        const [threeModule, controlsModule, loaderModule] = await Promise.all([
+          import('three'),
+          import('three/addons/controls/OrbitControls.js'),
+          import('three/addons/loaders/GLTFLoader.js')
+        ]);
+        return { threeModule, controlsModule, loaderModule };
+      }
+
+      async function loadFallback() {
+        const [threeModule, controlsModule, loaderModule] = await Promise.all([
+          import('https://esm.sh/three@0.160.1'),
+          import('https://esm.sh/three@0.160.1/examples/jsm/controls/OrbitControls.js'),
+          import('https://esm.sh/three@0.160.1/examples/jsm/loaders/GLTFLoader.js')
+        ]);
+        return { threeModule, controlsModule, loaderModule };
+      }
+
+      threeLoadPromise = (async () => {
+        let modules;
+        try {
+          modules = await loadPrimary();
+        } catch (primaryError) {
+          console.warn('jsDelivr 経由の読み込みに失敗したため、esm.sh を試みます。', primaryError);
+          modules = await loadFallback();
+        }
+        THREE = modules.threeModule;
+        OrbitControls = modules.controlsModule.OrbitControls;
+        GLTFLoader = modules.loaderModule.GLTFLoader;
+      })();
+
+      return threeLoadPromise;
+    }
+
+    async function initializeSceneIfNeeded() {
+      if (app.sceneInitialized || app.moduleLoadStarted) return;
+      app.moduleLoadStarted = true;
+
+      try {
+        await loadThreeLibs();
+      } catch (error) {
+        console.error('Three.js ライブラリの読み込みに失敗しました。', error);
+        dom.loadingBanner.style.display = 'none';
+        showError('3D描画ライブラリの読み込みに失敗しました。\nネット接続状態を確認して、再読み込みしてください。');
+        app.moduleLoadStarted = false;
+        return;
+      }
+
+      app.sceneInitialized = true;
+      app.raycaster = new THREE.Raycaster();
+      app.ndc = new THREE.Vector2();
+
+      app.renderer = new THREE.WebGLRenderer({ canvas: dom.canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+      app.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      app.renderer.setSize(dom.viewerWrap.clientWidth, dom.viewerWrap.clientHeight, false);
+      app.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+      app.scene = new THREE.Scene();
+      app.scene.background = new THREE.Color(0xe9edf2);
+
+      app.camera = new THREE.PerspectiveCamera(45, dom.viewerWrap.clientWidth / Math.max(1, dom.viewerWrap.clientHeight), 0.1, 1000);
+      app.camera.position.set(0, 0.6, 4.8);
+
+      const hemi = new THREE.HemisphereLight(0xffffff, 0xcfd8e3, 1.25);
+      hemi.position.set(0, 1, 0);
+      app.scene.add(hemi);
+
+      const dir1 = new THREE.DirectionalLight(0xffffff, 1.0);
+      dir1.position.set(4, 6, 5);
+      app.scene.add(dir1);
+
+      const dir2 = new THREE.DirectionalLight(0xffffff, 0.55);
+      dir2.position.set(-5, 2, -4);
+      app.scene.add(dir2);
+
+      app.controls = new OrbitControls(app.camera, dom.canvas);
+      app.controls.enableDamping = true;
+      app.controls.dampingFactor = 0.08;
+      app.controls.screenSpacePanning = true;
+      app.controls.enablePan = true;
+      app.controls.zoomSpeed = 0.9;
+      app.controls.rotateSpeed = 0.8;
+      app.controls.panSpeed = 0.8;
+      app.controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+      app.controls.mouseButtons.MIDDLE = THREE.MOUSE.DOLLY;
+      app.controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+      app.controls.touches.ONE = THREE.TOUCH.ROTATE;
+      app.controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+
+      app.loader = new GLTFLoader();
+      app.rightRoot = new THREE.Group();
+      app.rightRoot.name = '右半球_移行済みパーツ';
+      app.scene.add(app.rightRoot);
+
+      loadModel();
+      animate();
+    }
+
+    function loadModel() {
+      if (app.loadingStarted) return;
+      app.loadingStarted = true;
+      dom.loadingBanner.style.display = 'block';
+      dom.errorBanner.style.display = 'none';
+
+      app.loader.load(
+        MODEL_FILE,
+        (gltf) => {
+          app.modelRoot = gltf.scene;
+          app.modelRoot.name = '左半球_元モデル';
+          app.scene.add(app.modelRoot);
+          prepareModel(app.modelRoot);
+          computeMirrorSettings(app.modelRoot);
+          fitCameraToCombinedBox();
+          app.modelLoaded = true;
+          dom.loadingBanner.style.display = 'none';
+          renderMovedList();
+          setStatus(`読み込み完了：${app.parts.length}パーツを操作できます。`, 2600);
+        },
+        undefined,
+        (error) => {
+          console.error('3Dモデルの読み込みに失敗しました。', error);
+          dom.loadingBanner.style.display = 'none';
+          showError(`3Dモデル読み込みに失敗しました。\nHTMLファイルと同じフォルダに「${MODEL_FILE}」があるか確認してください。`);
+        }
+      );
+    }
+
+    function prepareModel(root) {
+      app.interactiveMeshes = [];
+      app.parts = [];
+      const nameCount = new Map();
+
+      root.updateMatrixWorld(true);
+      root.traverse((object) => {
+        if (!object.isMesh) return;
+
+        object.material = cloneMaterial(object.material, { side: null });
+        forceMeshOpaque(object);
+        object.userData.originalColors = getMaterialColorHexArray(object);
+
+        const rawName = String(object.name || '').trim() || '名称未設定パーツ';
+        const displayName = cleanDisplayName(rawName);
+        const baseKey = normalizeName(rawName) || `mesh_${app.parts.length + 1}`;
+        const currentCount = nameCount.get(baseKey) || 0;
+        nameCount.set(baseKey, currentCount + 1);
+        const key = currentCount === 0 ? baseKey : `${baseKey}_${currentCount + 1}`;
+
+        const part = {
+          key,
+          rawName,
+          displayName,
+          meshes: [object],
+          moved: false,
+          rightObject: null,
+        };
+
+        object.userData.part = part;
+        app.parts.push(part);
+        app.interactiveMeshes.push(object);
+      });
+
+      console.info(`[3D左半球→右半球] 操作対象メッシュ数: ${app.interactiveMeshes.length}`);
+      if (app.interactiveMeshes.length === 0) {
+        showError('操作対象となるメッシュが見つかりませんでした。\nGLB内で各パーツが個別メッシュとして分かれているか確認してください。');
+      }
+    }
+
+    function cleanDisplayName(name) {
+      return String(name || '')
+        .replace(/^[0-9０-９]+[._\-\s　]*/, '')
+        .replace(/^左[\s　_\-]*/, '')
+        .replace(/^右[\s　_\-]*/, '')
+        .trim() || '名称未設定パーツ';
+    }
+
+    function normalizeName(name) {
+      return String(name || '')
+        .replace(/^[0-9０-９]+[._\-\s　]*/, '')
+        .replace(/[\s　._\-・()（）\[\]【】]/g, '')
+        .toLowerCase();
+    }
+
+    function computeMirrorSettings(root) {
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root);
+      const size = box.getSize(new THREE.Vector3());
+      const modelWidth = Math.max(size.x, 0.001);
+      const thalamusWidth = estimateThalamusWidth(root, modelWidth);
+      const gap = Math.max(modelWidth * 0.07, Math.min(thalamusWidth, modelWidth * 0.22));
+
+      // v3では常に元モデルの +X 側に右半球を作る。
+      // これにより、左半球の座標が原点の左右どちらに置かれていても、画面上で「右側へ移る」挙動が確認しやすい。
+      app.mirrorPlaneX = box.max.x + gap / 2;
+      app.mirrorGap = gap;
+      app.sourceBox = box.clone();
+      app.combinedBox = unionWithMirroredBox(box, app.mirrorPlaneX);
+
+      console.info(`[鏡写し設定 v3] mirrorPlaneX=${app.mirrorPlaneX.toFixed(3)}, gap=${gap.toFixed(3)}, modelWidth=${modelWidth.toFixed(3)}`);
+    }
+
+    function estimateThalamusWidth(root, fallbackWidth) {
+      let bestWidth = 0;
+      root.traverse((object) => {
+        if (!object.isMesh) return;
+        const name = cleanDisplayName(object.name || '');
+        const isThalamus = name.includes('視床') && !name.includes('視床下部');
+        if (!isThalamus) return;
+        const box = new THREE.Box3().setFromObject(object);
+        const size = box.getSize(new THREE.Vector3());
+        bestWidth = Math.max(bestWidth, Math.abs(size.x));
+      });
+      return bestWidth > 0 ? bestWidth : fallbackWidth * 0.10;
+    }
+
+    function mirrorPointX(vector, planeX) {
+      vector.x = 2 * planeX - vector.x;
+      return vector;
+    }
+
+    function unionWithMirroredBox(box, planeX) {
+      const points = [
+        new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+        new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+        new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+        new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+        new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+        new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+        new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+        new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+      ];
+      const combined = box.clone();
+      points.forEach((point) => combined.expandByPoint(mirrorPointX(point.clone(), planeX)));
+      return combined;
+    }
+
+    function fitCameraToCombinedBox() {
+      const box = app.combinedBox || new THREE.Box3().setFromObject(app.modelRoot);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      const distance = maxDim * 1.72;
+
+      app.camera.position.set(center.x + distance * 0.72, center.y + distance * 0.22, center.z + distance * 1.10);
+      app.camera.near = Math.max(maxDim / 100, 0.01);
+      app.camera.far = maxDim * 24;
+      app.camera.updateProjectionMatrix();
+
+      app.controls.target.copy(center);
+      app.controls.minDistance = maxDim * 0.32;
+      app.controls.maxDistance = maxDim * 6.5;
+      app.controls.update();
+
+      app.cameraHome = app.camera.position.clone();
+      app.targetHome = app.controls.target.clone();
+    }
+
+    function resetView() {
+      if (!app.cameraHome || !app.targetHome) return;
+      app.camera.position.copy(app.cameraHome);
+      app.controls.target.copy(app.targetHome);
+      app.controls.update();
+      setStatus('視点をリセットしました。', 1200);
+    }
+
+    function onResize() {
+      if (!app.renderer || !app.camera) return;
+      const width = Math.max(1, dom.viewerWrap.clientWidth);
+      const height = Math.max(1, dom.viewerWrap.clientHeight);
+      app.camera.aspect = width / height;
+      app.camera.updateProjectionMatrix();
+      app.renderer.setSize(width, height, false);
+    }
+
+    function animate() {
+      app.animationHandle = requestAnimationFrame(animate);
+      if (!app.renderer || !app.scene || !app.camera) return;
+      app.controls?.update();
+      updateBlinking();
+      app.renderer.render(app.scene, app.camera);
+    }
+
+    function updateBlinking() {
+      if (!app.selectedPart || app.selectedPart.moved) return;
+      const blinkBlack = (Math.floor(performance.now() / 500) % 2) === 0;
+      applyPartColors(app.selectedPart, blinkBlack ? 0x000000 : null);
+    }
+
+    function onPointerDown(event) {
+      if (app.currentPage !== 'app' || !app.modelLoaded) return;
+      app.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+      const isPrimaryTouch = event.pointerType === 'touch';
+      const isPrimaryMouse = event.pointerType === 'mouse' && event.button === 0;
+      if (!isPrimaryTouch && !isPrimaryMouse) return;
+
+      if (app.activePointers.size > 1) {
+        if (app.downInfo) app.downInfo.canceled = true;
+        return;
+      }
+
+      app.downInfo = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startTime: performance.now(),
+        dragged: false,
+        canceled: false,
+      };
+    }
+
+    function onPointerMove(event) {
+      if (app.currentPage !== 'app') return;
+      if (app.activePointers.has(event.pointerId)) {
+        app.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      }
+      if (!app.downInfo || app.downInfo.pointerId !== event.pointerId) return;
+      const moved = getDistance(app.downInfo.startX, app.downInfo.startY, event.clientX, event.clientY) > MOVE_THRESHOLD_PX;
+      if (moved) app.downInfo.dragged = true;
+      if (app.activePointers.size > 1) app.downInfo.canceled = true;
+    }
+
+    function onPointerUp(event) {
+      if (app.currentPage !== 'app') return;
+      app.activePointers.delete(event.pointerId);
+      if (!app.downInfo || app.downInfo.pointerId !== event.pointerId) return;
+
+      const info = app.downInfo;
+      const duration = performance.now() - info.startTime;
+      const isTap = !info.dragged && !info.canceled && duration < 1000;
+      if (isTap) {
+        const part = pickPartAt(event.clientX, event.clientY);
+        handleTap(part);
+      }
+      app.downInfo = null;
+    }
+
+    function onPointerCancel(event) {
+      app.activePointers.delete(event.pointerId);
+      if (app.downInfo && app.downInfo.pointerId === event.pointerId) app.downInfo = null;
+    }
+
+    function onCanvasDoubleClick(event) {
+      if (app.currentPage !== 'app' || !app.modelLoaded) return;
+      event.preventDefault();
+      const part = pickPartAt(event.clientX, event.clientY);
+      if (!part || part.moved) return;
+      selectPart(part);
+      movePartToRight(part);
+      app.tapState = { time: 0, key: '' };
+    }
+
+    function handleTap(part) {
+      const now = performance.now();
+      const key = part?.key || '__background__';
+      const isDouble = (now - app.tapState.time) <= DOUBLE_MS && app.tapState.key === key;
+
+      if (!part) {
+        clearSelection();
+        app.tapState = { time: now, key };
+        return;
+      }
+
+      if (app.selectedPart?.key === part.key && isDouble) {
+        movePartToRight(part);
+        app.tapState = { time: 0, key: '' };
+        return;
+      }
+
+      selectPart(part);
+      app.tapState = { time: now, key };
+    }
+
+    function pickPartAt(clientX, clientY) {
+      if (!app.camera || app.interactiveMeshes.length === 0) return null;
+      const rect = dom.canvas.getBoundingClientRect();
+      app.ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      app.ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      app.raycaster.setFromCamera(app.ndc, app.camera);
+      const visibleMeshes = app.interactiveMeshes.filter(mesh => mesh.visible && getMeshMaxOpacity(mesh) > 0.001);
+      const hits = app.raycaster.intersectObjects(visibleMeshes, false);
+      for (const hit of hits) {
+        const part = hit.object?.userData?.part;
+        if (!part || part.moved) continue;
+        return part;
+      }
+      return null;
+    }
+
+    function selectPart(part) {
+      if (!part || part.moved) return;
+      if (app.selectedPart?.key !== part.key) {
+        clearSelection();
+        app.selectedPart = part;
+      }
+      dom.selectedMoveBtn.classList.remove('inactive');
+      showName(part.displayName);
+    }
+
+    function clearSelection() {
+      if (app.selectedPart && !app.selectedPart.moved) restorePartColors(app.selectedPart);
+      app.selectedPart = null;
+      dom.selectedMoveBtn.classList.add('inactive');
+      hideName();
+    }
+
+    function moveSelectedPart() {
+      if (!app.selectedPart || app.selectedPart.moved) {
+        setStatus('先に左半球の部位をタップ／クリックして選択してください。', 1800);
+        return;
+      }
+      movePartToRight(app.selectedPart);
+    }
+
+    function movePartToRight(part) {
+      if (!part || part.moved) return;
+      if (!Number.isFinite(app.mirrorPlaneX)) {
+        setStatus('鏡写し位置の計算が完了していません。', 1800);
+        return;
+      }
+
+      restorePartColors(part);
+      app.modelRoot?.updateMatrixWorld(true);
+
+      const rightObject = new THREE.Group();
+      rightObject.name = `右_${part.displayName}`;
+
+      let addedCount = 0;
+      part.meshes.forEach((mesh) => {
+        mesh.updateMatrixWorld(true);
+        const clone = mesh.clone(false);
+        clone.name = `右 ${part.displayName}`;
+        clone.geometry = mesh.geometry.clone();
+        clone.geometry.applyMatrix4(mesh.matrixWorld);
+        mirrorGeometryX(clone.geometry, app.mirrorPlaneX);
+        clone.geometry.computeBoundingBox?.();
+        clone.geometry.computeBoundingSphere?.();
+        clone.geometry.computeVertexNormals?.();
+        clone.material = cloneMaterial(mesh.material, { side: THREE.DoubleSide, rightTint: true });
+        forceMeshOpaque(clone);
+        clone.userData = { sourceLeftName: mesh.name, movedFrom: part.key };
+        clone.position.set(0, 0, 0);
+        clone.rotation.set(0, 0, 0);
+        clone.scale.set(1, 1, 1);
+        clone.matrix.identity();
+        clone.matrixWorld.identity();
+        clone.matrixAutoUpdate = true;
+        clone.visible = true;
+        clone.frustumCulled = false;
+        rightObject.add(clone);
+        addedCount += 1;
+
+        mesh.visible = false;
+      });
+
+      app.rightRoot.add(rightObject);
+      app.rightRoot.updateMatrixWorld(true);
+      part.rightObject = rightObject;
+      part.moved = true;
+      if (!app.movedParts.some(item => item.key === part.key)) app.movedParts.push(part);
+      app.selectedPart = null;
+      dom.selectedMoveBtn.classList.add('inactive');
+      hideName();
+      renderMovedList();
+      setStatus(`右半球へ移行しました：${part.displayName}（${addedCount}メッシュ）`, 2400);
+      console.info(`[移行完了] ${part.displayName}`, { mirrorPlaneX: app.mirrorPlaneX, addedCount, part });
+    }
+
+    function mirrorGeometryX(geometry, planeX) {
+      const pos = geometry.attributes?.position;
+      if (!pos) return;
+      for (let i = 0; i < pos.count; i += 1) {
+        const x = pos.getX(i);
+        pos.setX(i, 2 * planeX - x);
+      }
+      pos.needsUpdate = true;
+
+      // 負のスケールに相当するため三角形の表裏が反転しやすい。
+      // index がある場合は頂点順を入れ替え、さらに material.side = DoubleSide で保険をかける。
+      if (geometry.index) {
+        const index = geometry.index;
+        for (let i = 0; i < index.count; i += 3) {
+          const a = index.getX(i + 1);
+          const b = index.getX(i + 2);
+          index.setX(i + 1, b);
+          index.setX(i + 2, a);
+        }
+        index.needsUpdate = true;
+      } else if (pos.count % 3 === 0) {
+        for (let i = 0; i < pos.count; i += 3) {
+          const x1 = pos.getX(i + 1), y1 = pos.getY(i + 1), z1 = pos.getZ(i + 1);
+          const x2 = pos.getX(i + 2), y2 = pos.getY(i + 2), z2 = pos.getZ(i + 2);
+          pos.setXYZ(i + 1, x2, y2, z2);
+          pos.setXYZ(i + 2, x1, y1, z1);
+        }
+        pos.needsUpdate = true;
+      }
+    }
+
+    function restorePartToLeft(part) {
+      if (!part) return;
+      if (part.rightObject) {
+        app.rightRoot.remove(part.rightObject);
+        disposeRightObject(part.rightObject);
+        part.rightObject = null;
+      }
+      part.meshes.forEach((mesh) => {
+        mesh.visible = true;
+        restoreOriginalColors(mesh);
+      });
+      part.moved = false;
+      app.movedParts = app.movedParts.filter(item => item.key !== part.key);
+      if (app.selectedPart?.key === part.key) app.selectedPart = null;
+      renderMovedList();
+      setStatus(`左半球へ戻しました：${part.displayName}`, 1600);
+    }
+
+    function restoreAllParts() {
+      if (app.movedParts.length === 0) {
+        setStatus('移行済みパーツはありません。', 1200);
+        return;
+      }
+      [...app.movedParts].forEach(part => restorePartToLeft(part));
+      clearSelection();
+      setStatus('全て左半球へ戻しました。', 1800);
+    }
+
+    function renderMovedList() {
+      dom.movedList.innerHTML = '';
+      dom.restoreAllBtn.classList.toggle('inactive', app.movedParts.length === 0);
+
+      if (app.movedParts.length === 0) {
+        const placeholder = document.createElement('div');
+        placeholder.className = 'chip-placeholder';
+        placeholder.textContent = 'まだ移行したパーツはありません。';
+        dom.movedList.appendChild(placeholder);
+        return;
+      }
+
+      app.movedParts.forEach((part) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip-btn';
+        btn.textContent = part.displayName || part.rawName || '名称未設定パーツ';
+        bindDoubleActivate(btn, () => restorePartToLeft(part));
+        dom.movedList.appendChild(btn);
+      });
+    }
+
+    function bindDoubleActivate(element, callback) {
+      let lastTime = 0;
+      element.addEventListener('click', (event) => {
+        const now = performance.now();
+        if ((now - lastTime) <= DOUBLE_MS) {
+          event.preventDefault();
+          event.stopPropagation();
+          lastTime = 0;
+          callback();
+        } else {
+          lastTime = now;
+        }
+      });
+    }
+
+    function showName(text) {
+      dom.nameBadge.textContent = text;
+      dom.nameBadge.style.display = 'block';
+    }
+
+    function hideName() {
+      dom.nameBadge.textContent = '';
+      dom.nameBadge.style.display = 'none';
+    }
+
+    let statusTimer = null;
+    function setStatus(text, ms = 1800) {
+      dom.statusBadge.textContent = text;
+      dom.statusBadge.style.display = 'block';
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => {
+        dom.statusBadge.style.display = 'none';
+      }, ms);
+    }
+
+    function showError(text) {
+      dom.errorBanner.textContent = text;
+      dom.errorBanner.style.display = 'block';
+    }
+
+    function getMaterialArray(material) {
+      if (!material) return [];
+      return Array.isArray(material) ? material : [material];
+    }
+
+    function getMeshMaterials(mesh) {
+      return getMaterialArray(mesh?.material);
+    }
+
+    function cloneMaterial(material, options = {}) {
+      if (Array.isArray(material)) return material.map(mat => cloneSingleMaterial(mat, options));
+      return cloneSingleMaterial(material, options);
+    }
+
+    function cloneSingleMaterial(mat, options = {}) {
+      if (!mat) return mat;
+      const cloned = mat.clone();
+      if (options.side !== null && options.side !== undefined && 'side' in cloned) {
+        cloned.side = options.side;
+      }
+      if (options.rightTint && cloned.color) {
+        // 右側に移ったことを軽く認識しやすくするため、元色を大きく壊さず少し明るくする。
+        cloned.color.offsetHSL(0, 0, 0.08);
+      }
+      cloned.needsUpdate = true;
+      return cloned;
+    }
+
+    function forceMeshOpaque(mesh) {
+      getMeshMaterials(mesh).forEach((mat) => {
+        if (!mat) return;
+        if ('transparent' in mat) mat.transparent = false;
+        if ('opacity' in mat) mat.opacity = 1;
+        if ('alphaTest' in mat) mat.alphaTest = 0;
+        if ('depthWrite' in mat) mat.depthWrite = true;
+        if ('depthTest' in mat) mat.depthTest = true;
+        mat.needsUpdate = true;
+      });
+    }
+
+    function getMeshMaxOpacity(mesh) {
+      const materials = getMeshMaterials(mesh);
+      if (materials.length === 0) return 1;
+      return Math.max(...materials.map((mat) => mat?.opacity ?? 1));
+    }
+
+    function getMaterialColorHexArray(mesh) {
+      return getMeshMaterials(mesh).map((mat) => mat?.color?.getHex?.() ?? 0xffffff);
+    }
+
+    function applyMeshColors(mesh, overrideHex = null) {
+      const materials = getMeshMaterials(mesh);
+      materials.forEach((mat, index) => {
+        if (!mat || !mat.color) return;
+        if (overrideHex !== null) {
+          mat.color.setHex(overrideHex);
+        } else {
+          const original = mesh.userData.originalColors?.[index];
+          if (original !== undefined) mat.color.setHex(original);
+        }
+      });
+    }
+
+    function restoreOriginalColors(mesh) {
+      applyMeshColors(mesh, null);
+    }
+
+    function applyPartColors(part, overrideHex = null) {
+      if (!part) return;
+      part.meshes.forEach((mesh) => {
+        if (!mesh.visible) return;
+        applyMeshColors(mesh, overrideHex);
+      });
+    }
+
+    function restorePartColors(part) {
+      applyPartColors(part, null);
+    }
+
+    function disposeRightObject(object) {
+      object.traverse((child) => {
+        if (!child.isMesh) return;
+        if (child.geometry) child.geometry.dispose();
+        getMeshMaterials(child).forEach((mat) => mat?.dispose?.());
+      });
+    }
+
+    function getDistance(x1, y1, x2, y2) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      return Math.sqrt(dx * dx + dy * dy);
+    }
+  </script>
+</body>
+</html>
